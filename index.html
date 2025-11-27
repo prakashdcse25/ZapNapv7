@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ZapNap - Mobile Ready</title>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* --- CORE VARIABLES --- */
+        :root {
+            --bg-deep: #050505;
+            --neon-green: #00ff9d;
+            --neon-blue: #00d2ff;
+            --neon-purple: #bd00ff;
+            --glass-bg: rgba(15, 15, 20, 0.65); /* Slightly darker for better contrast */
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text-main: #e0e0e0;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: var(--bg-deep);
+            color: var(--text-main);
+            margin: 0; padding: 0;
+            height: 100dvh;
+            width: 100vw;
+            display: flex; justify-content: center; align-items: center;
+            overflow: hidden;
+            position: fixed; /* Prevents mobile scroll bounce */
+        }
+
+        #bgCanvas { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; 
+            filter: blur(0px); /* Sharp rendering */
+        }
+
+        /* Scanline Overlay for Retro Coolness */
+        body::after {
+            content: "";
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%);
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 0;
+            opacity: 0.3;
+        }
+
+        .app-container {
+            width: 100%; max-width: 450px; height: 100%; max-height: 900px;
+            position: relative;
+            background: var(--glass-bg);
+            backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            overflow: hidden; display: flex; flex-direction: column;
+            box-shadow: 0 0 50px rgba(0, 255, 157, 0.1);
+            z-index: 1;
+        }
+
+        @media (min-width: 500px) { .app-container { height: 90vh; border-radius: 30px; } }
+
+        /* --- PAGES --- */
+        .page {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            padding: 2rem; display: flex; flex-direction: column;
+            align-items: center; overflow-y: auto; opacity: 0;
+            pointer-events: none; transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 2;
+        }
+        
+        .page-content-wrapper { 
+            width: 100%; min-height: min-content; 
+            display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; margin: auto 0; 
+        }
+
+        .page.active { opacity: 1; pointer-events: all; z-index: 10; transform: scale(1); }
+
+        /* --- TYPOGRAPHY --- */
+        h1 {
+            font-family: 'Orbitron', sans-serif; font-size: 3.5rem; font-weight: 900;
+            background: linear-gradient(180deg, #fff, var(--neon-green));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin: 0; text-shadow: 0 0 30px rgba(0, 255, 157, 0.4);
+            animation: glitchText 5s infinite;
+        }
+
+        @keyframes glitchText {
+            0%, 95% { transform: skew(0deg); }
+            96% { transform: skew(2deg); filter: hue-rotate(90deg); }
+            97% { transform: skew(-2deg); }
+            98% { transform: skew(0deg); filter: hue-rotate(0deg); }
+        }
+
+        h2 {
+            font-family: 'Orbitron', sans-serif; font-size: 1.4rem; color: var(--neon-blue);
+            text-transform: uppercase; letter-spacing: 2px; margin-bottom: 25px;
+            border-bottom: 2px solid var(--neon-blue); padding-bottom: 5px; width: 100%; text-align: center;
+        }
+
+        /* --- INPUTS & AUTO-DETECT STYLES --- */
+        .form-group { width: 100%; margin-bottom: 20px; position: relative; }
+        
+        .label-text {
+            color: var(--neon-green); font-size: 0.8rem; margin-bottom: 8px;
+            display: flex; justify-content: space-between; font-weight: 700; text-transform: uppercase;
+        }
+
+        .detected-badge {
+            font-size: 0.7rem; color: var(--neon-purple); background: rgba(189, 0, 255, 0.1);
+            padding: 2px 6px; border-radius: 4px; border: 1px solid var(--neon-purple);
+            opacity: 0; transition: opacity 0.5s;
+        }
+
+        select, input[type="number"] {
+            width: 100%; background: rgba(0,0,0,0.4);
+            border: 1px solid var(--glass-border); color: white;
+            padding: 15px; border-radius: 8px;
+            font-family: 'Rajdhani', sans-serif; font-size: 1.1rem;
+            outline: none; transition: 0.3s;
+        }
+
+        select:focus, input:focus { border-color: var(--neon-blue); box-shadow: 0 0 15px rgba(0, 210, 255, 0.2); }
+
+        .pulse-input { animation: borderPulse 2s infinite; }
+        @keyframes borderPulse { 
+            0% { border-color: var(--glass-border); } 
+            50% { border-color: var(--neon-purple); box-shadow: 0 0 10px rgba(189, 0, 255, 0.3); } 
+            100% { border-color: var(--glass-border); } 
+        }
+
+        /* Slider */
+        .slider-box {
+            background: rgba(255, 255, 255, 0.03); border: 1px solid var(--glass-border);
+            padding: 20px; border-radius: 12px;
+        }
+        input[type="range"] {
+            width: 100%; height: 6px; background: #333; border-radius: 3px;
+            outline: none; -webkit-appearance: none; margin-top: 15px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 24px; height: 24px;
+            background: var(--bg-deep); border: 2px solid var(--neon-green);
+            border-radius: 50%; cursor: pointer; box-shadow: 0 0 10px var(--neon-green);
+            transition: transform 0.1s;
+        }
+
+        .percent-display {
+            font-family: 'Orbitron', sans-serif; font-size: 2.5rem; color: var(--neon-green);
+            text-align: center; text-shadow: 0 0 10px rgba(0, 255, 157, 0.3);
+        }
+
+        /* --- BUTTONS --- */
+        .cyber-btn {
+            background: transparent; color: var(--neon-green);
+            border: 2px solid var(--neon-green); padding: 16px; width: 100%;
+            font-family: 'Orbitron', sans-serif; font-size: 1rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 2px; cursor: pointer;
+            transition: 0.3s; margin-top: 20px; position: relative;
+            clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+        }
+        .cyber-btn:hover { background: var(--neon-green); color: #000; box-shadow: 0 0 30px rgba(0, 255, 157, 0.4); }
+        .cyber-btn:active { transform: scale(0.98); }
+        .cyber-btn.secondary { border-color: #666; color: #aaa; }
+        .cyber-btn.secondary:hover { background: rgba(255,255,255,0.1); color: #fff; box-shadow: none; }
+        .cyber-btn.stop { border-color: var(--neon-red); color: var(--neon-red); }
+        .cyber-btn.stop:hover { background: var(--neon-red); color: white; }
+
+        /* --- COMPONENTS --- */
+        .loader-ring {
+            width: 100px; height: 100px; border: 4px solid rgba(255,255,255,0.05);
+            border-top: 4px solid var(--neon-green); border-right: 4px solid var(--neon-blue);
+            border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 30px auto;
+        }
+
+        .timer-huge {
+            font-family: 'Orbitron', monospace; font-size: 4.5rem; color: #fff;
+            text-shadow: 0 0 30px rgba(255,255,255,0.1); line-height: 1; margin: 10px 0;
+        }
+
+        .bell-wrapper {
+            position: relative; width: 100px; height: 100px; display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, rgba(0, 255, 157, 0.1), rgba(0, 210, 255, 0.1));
+            border: 1px solid var(--glass-border); border-radius: 50%; margin-bottom: 20px;
+        }
+        .bell-icon { font-size: 3.5rem; }
+        .ringing { animation: shake 0.5s infinite; color: var(--neon-red) !important; filter: drop-shadow(0 0 20px var(--neon-red)); }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes shake { 0% { transform: rotate(0); } 25% { transform: rotate(15deg); } 75% { transform: rotate(-15deg); } 100% { transform: rotate(0); } }
+
+    </style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<div class="app-container">
+
+    <!-- PAGE 1: SPLASH SCREEN -->
+    <div id="page-1" class="page active">
+        <div class="page-content-wrapper">
+            <div style="font-size: 5rem; margin-bottom: 10px; animation: pulse 2s infinite;">⚡</div>
+            <h1>ZapNap</h1>
+            <p style="color: #aaa; margin-top: 5px; font-style: italic; letter-spacing: 1px;">"Nap while it zaps"</p>
+            <p id="detectText" style="letter-spacing: 3px; color: var(--neon-purple); margin-top: 20px; font-weight: 700; font-size: 0.9rem;">INITIALIZING SENSORS...</p>
+            
+            <div style="width: 200px; height: 4px; background: #222; margin-top: 30px; border-radius: 2px; overflow: hidden;">
+                <div id="loadBar" style="width: 0%; height: 100%; background: var(--neon-green); box-shadow: 0 0 10px var(--neon-green); transition: width 2s cubic-bezier(0.22, 1, 0.36, 1);"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAGE 2: AUTO CONFIGURATION -->
+    <div id="page-2" class="page">
+        <div class="page-content-wrapper">
+            <h2>Device Profile</h2>
+            
+            <div class="form-group">
+                <span class="label-text">
+                    Hardware
+                    <span id="badge-device" class="detected-badge">AUTO-DETECTED</span>
+                </span>
+                <select id="deviceType" onchange="autoFill(false)">
+                    <option value="phone">Smartphone</option>
+                    <option value="tablet">Tablet / iPad</option>
+                    <option value="laptop">Laptop / PC</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <span class="label-text">
+                    Battery Capacity (mAh)
+                    <span style="color: var(--neon-blue); font-size: 0.6rem; text-transform: none;">*Verify this value</span>
+                </span>
+                <input type="number" id="capacity" class="pulse-input" value="4500" placeholder="e.g., 5000">
+            </div>
+
+            <div class="form-group">
+                <span class="label-text">Charger Wattage</span>
+                <select id="wattage">
+                    <option value="5">5W (Standard/USB)</option>
+                    <option value="12">12W (Old Fast)</option>
+                    <option value="20" selected>20W (Modern Fast)</option>
+                    <option value="30">30W (Warp/Dart)</option>
+                    <option value="65">65W (Super/Laptop)</option>
+                    <option value="100">100W+ (Hyper)</option>
+                </select>
+            </div>
+
+            <div class="form-group slider-box">
+                <span class="label-text">
+                    Current Level
+                    <span id="badge-level" class="detected-badge">READ FROM SENSOR</span>
+                </span>
+                <div class="percent-display" id="percentDisp">--%</div>
+                <input type="range" id="slider" min="1" max="99" value="50" oninput="updateSlider(this.value)">
+                <div style="display:flex; justify-content:space-between; margin-top:5px; font-size:0.7rem; color:#666;">
+                    <span>0%</span>
+                    <span style="color:var(--neon-green)">TARGET: 80%</span>
+                    <span>100%</span>
+                </div>
+            </div>
+
+            <button class="cyber-btn" onclick="goToCalc()">Run Analysis</button>
+        </div>
+    </div>
+
+    <!-- PAGE 3: CALCULATION -->
+    <div id="page-3" class="page">
+        <div class="page-content-wrapper">
+            <div id="calcLoader" style="display: block; text-align: center;">
+                <div class="loader-ring"></div>
+                <p style="color: var(--neon-blue); letter-spacing: 2px;">CALCULATING PHYSICS...</p>
+            </div>
+
+            <div id="calcResult" style="display: none; width: 100%; text-align: center;">
+                <div style="border: 1px solid var(--neon-green); background: rgba(0,255,157,0.05); padding: 20px; border-radius: 15px; margin-bottom: 20px;">
+                    <div style="font-size: 0.9rem; color: #888; margin-bottom: 10px;">TIME TO 80%</div>
+                    <div class="timer-huge" id="predictedTime">00</div>
+                    <div style="font-size: 0.9rem; color: var(--neon-green); letter-spacing: 3px;">MINUTES</div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
+                    <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px;">
+                        <div style="color: var(--neon-green); font-size: 1.1rem; font-weight: 700;" id="mahAdded">0</div>
+                        <div style="font-size: 0.6rem; color: #aaa;">mAh NEEDED</div>
+                    </div>
+                    <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px;">
+                        <div style="color: var(--neon-blue); font-size: 1.1rem; font-weight: 700;">Optimal</div>
+                        <div style="font-size: 0.6rem; color: #aaa;">TEMP ZONE</div>
+                    </div>
+                </div>
+
+                <button class="cyber-btn" onclick="startAlarm()">Start Timer</button>
+                <button class="cyber-btn secondary" onclick="navigate('page-3', 'page-2')">Adjust Input</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAGE 4: TIMER -->
+    <div id="page-4" class="page">
+        <div class="page-content-wrapper">
+            <div class="bell-wrapper">
+                <div id="bell" class="bell-icon">🔔</div>
+            </div>
+            
+            <div id="statusText" style="color: var(--neon-green); letter-spacing: 3px; font-weight: 700; margin-bottom: 10px;">MONITORING</div>
+
+            <div class="timer-huge" id="countdownDisplay">00:00</div>
+
+            <div style="width: 100%; height: 6px; background: #333; border-radius: 3px; overflow: hidden; margin-bottom: 30px; margin-top: 10px;">
+                <div id="progressBar" style="width: 100%; height: 100%; background: var(--neon-green); box-shadow: 0 0 10px var(--neon-green);"></div>
+            </div>
+
+            <button id="stopBtn" class="cyber-btn stop" style="display: none;" onclick="stopAlarm()">STOP ALARM</button>
+            <button id="cancelBtn" class="cyber-btn secondary" onclick="cancelTimer()">Cancel</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- COOLER MOBILE ANIMATION (Constellation Effect) ---
+    const canvas = document.getElementById('bgCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Mouse/Touch Interaction
+    let mouse = { x: null, y: null };
+    window.addEventListener('mousemove', (e) => { mouse.x = e.x; mouse.y = e.y; });
+    window.addEventListener('touchmove', (e) => { mouse.x = e.touches[0].clientX; mouse.y = e.touches[0].clientY; });
+
+    let particles = [];
+    
+    // DPI Scale for Mobile Sharpness
+    function resize() { 
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = window.innerWidth * dpr; 
+        canvas.height = window.innerHeight * dpr;
+        ctx.scale(dpr, dpr); 
+        initParticles();
+    }
+    window.addEventListener('resize', resize); 
+
+    class Particle {
+        constructor() {
+            this.x = Math.random() * window.innerWidth;
+            this.y = Math.random() * window.innerHeight;
+            this.vx = (Math.random() - 0.5) * 0.5; // Slow float
+            this.vy = (Math.random() - 0.5) * 0.5;
+            this.size = Math.random() * 2 + 1; // Bigger for mobile visibility
+            this.color = Math.random() > 0.5 ? '#00ff9d' : '#bd00ff'; // Neon Green or Purple
+        }
+        update() {
+            this.x += this.vx; this.y += this.vy;
+            // Bounce off edges
+            if(this.x < 0 || this.x > window.innerWidth) this.vx *= -1;
+            if(this.y < 0 || this.y > window.innerHeight) this.vy *= -1;
+            
+            // Mouse Interaction
+            let dx = mouse.x - this.x;
+            let dy = mouse.y - this.y;
+            let distance = Math.sqrt(dx*dx + dy*dy);
+            if (distance < 100) {
+                this.x -= dx/20;
+                this.y -= dy/20;
+            }
+        }
+        draw() {
+            ctx.beginPath();
+            ctx.fillStyle = this.color;
+            ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    function initParticles() {
+        particles = [];
+        // Amount based on screen size (Prevent lag on old phones)
+        const count = (window.innerWidth * window.innerHeight) / 12000;
+        for(let i=0; i<count; i++) particles.push(new Particle());
+    }
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear
+        
+        // Draw Lines
+        for(let i=0; i<particles.length; i++) {
+            for(let j=i; j<particles.length; j++) {
+                let dx = particles[i].x - particles[j].x;
+                let dy = particles[i].y - particles[j].y;
+                let distance = Math.sqrt(dx*dx + dy*dy);
+                
+                if (distance < 100) { // Connect close particles
+                    ctx.beginPath();
+                    ctx.strokeStyle = `rgba(0, 255, 157, ${1 - distance/100})`;
+                    ctx.lineWidth = 0.5;
+                    ctx.moveTo(particles[i].x, particles[i].y);
+                    ctx.lineTo(particles[j].x, particles[j].y);
+                    ctx.stroke();
+                }
+            }
+            particles[i].update();
+            particles[i].draw();
+        }
+        requestAnimationFrame(animate);
+    }
+
+    // Init
+    resize();
+    animate();
+
+
+    // --- APP LOGIC (UNCHANGED FUNCTIONALITY) ---
+
+    async function performDetection() {
+        const detectText = document.getElementById('detectText');
+        const badgeDevice = document.getElementById('badge-device');
+        const badgeLevel = document.getElementById('badge-level');
+
+        // 1. Detect Device
+        const ua = navigator.userAgent.toLowerCase();
+        let detectedType = 'laptop'; 
+        if (/(tablet|ipad|playbook|silk)|(android(?!.*mobi))/i.test(ua)) detectedType = 'tablet';
+        else if (/Mobile|Android|iP(hone|od)|IEMobile/.test(ua)) detectedType = 'phone';
+        
+        document.getElementById('deviceType').value = detectedType;
+        setTimeout(() => { badgeDevice.style.opacity = '1'; }, 2500);
+
+        // 2. Detect Battery
+        if ('getBattery' in navigator) {
+            try {
+                detectText.innerText = "READING SENSORS...";
+                const battery = await navigator.getBattery();
+                const level = Math.round(battery.level * 100);
+                document.getElementById('slider').value = level;
+                updateSlider(level);
+                setTimeout(() => { badgeLevel.style.opacity = '1'; }, 2800);
+            } catch (e) { console.log("Battery API Error"); }
+        }
+        autoFill(true); 
+    }
+
+    window.onload = () => {
+        document.getElementById('loadBar').style.width = '100%';
+        performDetection();
+        setTimeout(() => navigate('page-1', 'page-2'), 2200);
+    };
+
+    function navigate(fromId, toId) {
+        playSound('swish');
+        const fromPage = document.getElementById(fromId);
+        const toPage = document.getElementById(toId);
+        fromPage.style.opacity = '0'; fromPage.style.pointerEvents = 'none';
+        setTimeout(() => {
+            fromPage.classList.remove('active');
+            toPage.classList.add('active');
+            toPage.style.opacity = '1'; toPage.style.pointerEvents = 'all';
+        }, 500);
+    }
+
+    function updateSlider(val) {
+        const disp = document.getElementById('percentDisp');
+        disp.innerText = val + '%';
+        if(val < 20) disp.style.color = '#ff0055';
+        else if(val >= 80) disp.style.color = '#ffa502';
+        else disp.style.color = '#00ff9d';
+    }
+
+    function autoFill(isAuto) {
+        const type = document.getElementById('deviceType').value;
+        const cap = document.getElementById('capacity');
+        if(type === 'phone') cap.value = 4500;
+        if(type === 'tablet') cap.value = 8000;
+        if(type === 'laptop') cap.value = 5000; 
+        if(!isAuto) document.getElementById('badge-device').style.opacity = '0';
+    }
+
+    let totalSeconds = 0;
+    let audioCtx = null;
+
+    function playSound(type) {
+        if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        if(type === 'swish') {
+            osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.15);
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.15);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.15);
+        } else if (type === 'ping') {
+            osc.frequency.setValueAtTime(523, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(1046, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+        }
+    }
+
+    function goToCalc() {
+        const current = parseInt(document.getElementById('slider').value);
+        const capacity = parseInt(document.getElementById('capacity').value);
+        const watts = parseInt(document.getElementById('wattage').value);
+        const target = 80;
+
+        if(current >= target) { alert("Battery is already healthy (80%+). Unplug now!"); return; }
+
+        navigate('page-2', 'page-3');
+        document.getElementById('calcLoader').style.display = 'block';
+        document.getElementById('calcResult').style.display = 'none';
+
+        let voltage = 3.85; 
+        if(document.getElementById('deviceType').value === 'laptop') voltage = 11.4;
+        
+        const percentNeeded = (target - current) / 100;
+        const energyWh = (capacity * voltage / 1000) * percentNeeded;
+        let minutes = Math.ceil((energyWh / (watts * 0.85)) * 60);
+        if(minutes < 1) minutes = 1;
+        totalSeconds = minutes * 60;
+
+        setTimeout(() => {
+            document.getElementById('calcLoader').style.display = 'none';
+            document.getElementById('calcResult').style.display = 'block';
+            document.getElementById('predictedTime').innerText = minutes;
+            document.getElementById('mahAdded').innerText = Math.round(capacity * percentNeeded);
+            playSound('ping');
+        }, 1500);
+    }
+
+    let timerInterval, alarmInterval;
+
+    function startAlarm() {
+        if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        // Wake up audio
+        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); gain.gain.value = 0.001;
+        osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+
+        navigate('page-3', 'page-4');
+        document.getElementById('stopBtn').style.display = 'none';
+        document.getElementById('cancelBtn').style.display = 'block';
+        document.getElementById('bell').classList.remove('ringing');
+        document.getElementById('statusText').innerText = "MONITORING";
+        document.getElementById('statusText').style.color = "var(--neon-green)";
+
+        let remaining = totalSeconds;
+        const duration = remaining;
+
+        timerInterval = setInterval(() => {
+            remaining--;
+            let m = Math.floor(remaining / 60); let s = remaining % 60;
+            document.getElementById('countdownDisplay').innerText = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+            let pct = (remaining / duration) * 100;
+            document.getElementById('progressBar').style.width = pct + "%";
+            if(remaining <= 0) triggerRing();
+        }, 1000);
+    }
+
+    function triggerRing() {
+        clearInterval(timerInterval);
+        document.getElementById('countdownDisplay').innerText = "00:00";
+        document.getElementById('statusText').innerText = "UNPLUG NOW!";
+        document.getElementById('statusText').style.color = "var(--neon-red)";
+        document.getElementById('bell').classList.add('ringing');
+        document.getElementById('stopBtn').style.display = 'block';
+        document.getElementById('cancelBtn').style.display = 'none';
+
+        alarmInterval = setInterval(() => {
+            if(!audioCtx) return;
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.type = 'square'; osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+            osc.frequency.setValueAtTime(1200, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+        }, 800);
+    }
+
+    function stopAlarm() { clearInterval(alarmInterval); document.getElementById('bell').classList.remove('ringing'); location.reload(); }
+    function cancelTimer() { clearInterval(timerInterval); navigate('page-4', 'page-2'); }
+
+</script>
+
+</body>
+</html>
