@@ -13,7 +13,7 @@
             --neon-green: #00ff9d;
             --neon-blue: #00d2ff;
             --neon-purple: #bd00ff;
-            --glass-bg: rgba(15, 15, 20, 0.65); /* Slightly darker for better contrast */
+            --glass-bg: rgba(15, 15, 20, 0.65);
             --glass-border: rgba(255, 255, 255, 0.1);
             --text-main: #e0e0e0;
         }
@@ -33,18 +33,17 @@
         }
 
         #bgCanvas { 
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; 
-            filter: blur(0px); /* Sharp rendering */
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -2; 
         }
 
-        /* Scanline Overlay for Retro Coolness */
+        /* Scanline Overlay */
         body::after {
             content: "";
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%);
             background-size: 100% 4px;
             pointer-events: none;
-            z-index: 0;
+            z-index: -1;
             opacity: 0.3;
         }
 
@@ -323,19 +322,20 @@
 </div>
 
 <script>
-    // --- COOLER MOBILE ANIMATION (Constellation Effect) ---
+    // --- ANIMATION SYSTEM ---
     const canvas = document.getElementById('bgCanvas');
     const ctx = canvas.getContext('2d');
     
-    // Mouse/Touch Interaction
     let mouse = { x: null, y: null };
     window.addEventListener('mousemove', (e) => { mouse.x = e.x; mouse.y = e.y; });
-    window.addEventListener('touchmove', (e) => { mouse.x = e.touches[0].clientX; mouse.y = e.touches[0].clientY; });
+    window.addEventListener('touchmove', (e) => { 
+        if(e.touches.length > 0) { mouse.x = e.touches[0].clientX; mouse.y = e.touches[0].clientY; }
+    });
 
     let particles = [];
     
-    // DPI Scale for Mobile Sharpness
     function resize() { 
+        // Force full viewport scaling for mobile address bars
         const dpr = window.devicePixelRatio || 1;
         canvas.width = window.innerWidth * dpr; 
         canvas.height = window.innerHeight * dpr;
@@ -348,24 +348,25 @@
         constructor() {
             this.x = Math.random() * window.innerWidth;
             this.y = Math.random() * window.innerHeight;
-            this.vx = (Math.random() - 0.5) * 0.5; // Slow float
+            this.vx = (Math.random() - 0.5) * 0.5;
             this.vy = (Math.random() - 0.5) * 0.5;
-            this.size = Math.random() * 2 + 1; // Bigger for mobile visibility
-            this.color = Math.random() > 0.5 ? '#00ff9d' : '#bd00ff'; // Neon Green or Purple
+            this.size = Math.random() * 2 + 1.5; // Slightly larger for mobile
+            this.color = Math.random() > 0.5 ? '#00ff9d' : '#bd00ff';
         }
         update() {
             this.x += this.vx; this.y += this.vy;
-            // Bounce off edges
             if(this.x < 0 || this.x > window.innerWidth) this.vx *= -1;
             if(this.y < 0 || this.y > window.innerHeight) this.vy *= -1;
             
-            // Mouse Interaction
-            let dx = mouse.x - this.x;
-            let dy = mouse.y - this.y;
-            let distance = Math.sqrt(dx*dx + dy*dy);
-            if (distance < 100) {
-                this.x -= dx/20;
-                this.y -= dy/20;
+            // Mouse Repel
+            if(mouse.x) {
+                let dx = mouse.x - this.x;
+                let dy = mouse.y - this.y;
+                let distance = Math.sqrt(dx*dx + dy*dy);
+                if (distance < 100) {
+                    this.x -= dx/30;
+                    this.y -= dy/30;
+                }
             }
         }
         draw() {
@@ -378,24 +379,25 @@
 
     function initParticles() {
         particles = [];
-        // Amount based on screen size (Prevent lag on old phones)
-        const count = (window.innerWidth * window.innerHeight) / 12000;
+        // Increased density: (w*h) / 6000 gives more particles on small screens
+        const count = (window.innerWidth * window.innerHeight) / 6000;
         for(let i=0; i<count; i++) particles.push(new Particle());
     }
 
     function animate() {
-        ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear
+        // Clear logic for scaled context
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight); 
         
-        // Draw Lines
         for(let i=0; i<particles.length; i++) {
             for(let j=i; j<particles.length; j++) {
                 let dx = particles[i].x - particles[j].x;
                 let dy = particles[i].y - particles[j].y;
                 let distance = Math.sqrt(dx*dx + dy*dy);
                 
-                if (distance < 100) { // Connect close particles
+                // Draw Connections
+                if (distance < 110) { 
                     ctx.beginPath();
-                    ctx.strokeStyle = `rgba(0, 255, 157, ${1 - distance/100})`;
+                    ctx.strokeStyle = `rgba(0, 255, 157, ${0.4 - distance/300})`; // Faint lines
                     ctx.lineWidth = 0.5;
                     ctx.moveTo(particles[i].x, particles[i].y);
                     ctx.lineTo(particles[j].x, particles[j].y);
@@ -408,28 +410,35 @@
         requestAnimationFrame(animate);
     }
 
-    // Init
-    resize();
-    animate();
-
-
-    // --- APP LOGIC (UNCHANGED FUNCTIONALITY) ---
+    // --- SMART DEVICE DETECTION ---
 
     async function performDetection() {
         const detectText = document.getElementById('detectText');
         const badgeDevice = document.getElementById('badge-device');
         const badgeLevel = document.getElementById('badge-level');
 
-        // 1. Detect Device
+        // 1. Robust Type Detection
         const ua = navigator.userAgent.toLowerCase();
-        let detectedType = 'laptop'; 
-        if (/(tablet|ipad|playbook|silk)|(android(?!.*mobi))/i.test(ua)) detectedType = 'tablet';
-        else if (/Mobile|Android|iP(hone|od)|IEMobile/.test(ua)) detectedType = 'phone';
+        const isTouch = (navigator.maxTouchPoints > 0) || ('ontouchstart' in window);
+        const isSmallScreen = window.innerWidth < 900;
         
+        let detectedType = 'laptop';
+        
+        // Logic Waterfall
+        if (/(tablet|ipad|playbook|silk)|(android(?!.*mobi))/i.test(ua)) {
+            detectedType = 'tablet';
+        } else if (/Mobile|Android|iP(hone|od)|IEMobile|BlackBerry|Kindle/.test(ua)) {
+            detectedType = 'phone';
+        } else if (isTouch && isSmallScreen) {
+            detectedType = 'phone';
+        } else if (isTouch && !isSmallScreen) {
+            detectedType = 'tablet';
+        }
+
         document.getElementById('deviceType').value = detectedType;
         setTimeout(() => { badgeDevice.style.opacity = '1'; }, 2500);
 
-        // 2. Detect Battery
+        // 2. Battery API
         if ('getBattery' in navigator) {
             try {
                 detectText.innerText = "READING SENSORS...";
@@ -442,6 +451,12 @@
         }
         autoFill(true); 
     }
+
+    // --- CORE LOGIC ---
+
+    // Init
+    resize();
+    animate();
 
     window.onload = () => {
         document.getElementById('loadBar').style.width = '100%';
@@ -536,7 +551,6 @@
     function startAlarm() {
         if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if(audioCtx.state === 'suspended') audioCtx.resume();
-        // Wake up audio
         const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain(); gain.gain.value = 0.001;
         osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.1);
 
